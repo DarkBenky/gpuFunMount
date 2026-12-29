@@ -9,11 +9,17 @@ STL_DIR = OUTPUT_DIR / "stl"
 BLEND_PATH = CAD_DIR / "gpu_fan_modular.blend"
 FRAME_STL = STL_DIR / "fan_frame_single.stl"
 CONNECTOR_STL = STL_DIR / "fan_connector.stl"
+GASKET_STL = STL_DIR / "tpu_gasket_fan.stl"
+SEAM_STL = STL_DIR / "tpu_gasket_seam.stl"
+COVER_HEATSINK_STL = STL_DIR / "tpu_gasket_cover_heatsink.stl"
+SIDE_SLEEVE_STL = STL_DIR / "tpu_sleeve_fan_side.stl"
+TAB_PAD_STL = STL_DIR / "tpu_pad_heatsink_tab.stl"
 
 PARAMS = {
     "fanSize": 92.0,
     "fanThickness": 14.0,
-    "sideClearance": 0.20,
+    # Pocket clearance now includes room for a 1.0 mm TPU side sleeve.
+    "sideClearance": 1.05,
     "wallThickness": 1.80,
     "rimWallThickness": 5.00,
     "topLip": 2.00,
@@ -39,6 +45,13 @@ PARAMS = {
     "zipTieHeight": 2.20,
     "zipTieTabZOffset": -4.00,
     "zipTieEndY": 25.00,
+    # TPU vibration spacers (flat, support-free prints).
+    "tpuThickness": 1.50,
+    "tpuGasketOuter": 92.00,
+    "tpuGasketInner": 84.00,
+    "sideSleeveThickness": 1.00,
+    "sideSleeveHeight": 8.00,
+    "tabPadThickness": 1.00,
 }
 
 
@@ -215,19 +228,112 @@ def buildConnector(params, padSpacing):
     conn = boxBounds(-length / 2, length / 2, -width / 2, width / 2, 0, height)
     conn.name = "Fan_Connector"
 
+    # Slotted holes tolerate the added thickness of a TPU seam gasket.
     holeX = padSpacing / 2
+    slotLen = params["connectorHoleDia"] + 3.0
     for sx in (-holeX, holeX):
-        through = cylZ(sx, 0, holeR, -1, height + 1)
+        through = boxBounds(
+            sx - slotLen / 2, sx + slotLen / 2,
+            -holeR, holeR,
+            -1, height + 1,
+        )
         applyBoolean(conn, through, "DIFFERENCE")
-        csk = cylZ(sx, 0, params["connectorCSKDia"] / 2, height - params["connectorCSKDepth"], height + 1)
-        applyBoolean(conn, csk, "DIFFERENCE")
+        counterbore = boxBounds(
+            sx - (slotLen + 2.0) / 2, sx + (slotLen + 2.0) / 2,
+            -params["connectorCSKDia"] / 2, params["connectorCSKDia"] / 2,
+            height - params["connectorCSKDepth"], height + 1,
+        )
+        applyBoolean(conn, counterbore, "DIFFERENCE")
 
     conn["holeSpacingMm"] = padSpacing
     conn["holeDiaMm"] = params["connectorHoleDia"]
+    conn["slotLengthMm"] = slotLen
     conn["screwType"] = "M3 machine screw into frame heat-set insert"
     conn["printCount"] = 6
-    conn["fitStatus"] = "Prototype connector; hole spacing matches front/back rim inserts"
+    conn["fitStatus"] = "Connector with slotted holes for use with/without seam gasket"
     return conn
+
+
+def buildFanGasket(params):
+    t = params["tpuThickness"]
+    outer = params["tpuGasketOuter"] / 2
+    inner = params["tpuGasketInner"] / 2
+    pad = boxBounds(-outer, outer, -outer, outer, 0, t)
+    pad.name = "TPU_Gasket_Fan"
+    hole = boxBounds(-inner, inner, -inner, inner, -1, t + 1)
+    applyBoolean(pad, hole, "DIFFERENCE")
+    pad["thicknessMm"] = t
+    pad["outerSizeMm"] = params["tpuGasketOuter"]
+    pad["innerSizeMm"] = params["tpuGasketInner"]
+    pad["printCount"] = 6
+    pad["use"] = "Between fan and heatsink, and between fan and cover"
+    return pad
+
+
+def buildSeamGasket(params):
+    t = params["tpuThickness"]
+    sideOpening = params["fanSize"] + 2 * params["sideClearance"]
+    outerX = sideOpening + 2 * params["wallThickness"]
+    outerY = sideOpening + 2 * params["rimWallThickness"]
+    height = params["fanThickness"] + params["topClearance"] + params["frameThickness"]
+    pad = boxBounds(-outerY / 2, outerY / 2, -height / 2, height / 2, 0, t)
+    pad.name = "TPU_Gasket_Seam"
+    pad["thicknessMm"] = t
+    pad["faceSizeMm"] = f"{outerY} x {height}"
+    pad["printCount"] = 2
+    pad["use"] = "Between adjacent fan frames"
+    return pad
+
+
+def buildCoverHeatsinkGasket(params):
+    t = params["tpuThickness"]
+    sideOpening = params["fanSize"] + 2 * params["sideClearance"]
+    outerX = sideOpening + 2 * params["wallThickness"]
+    outerY = sideOpening + 2 * params["rimWallThickness"]
+    ring = boxBounds(-outerX / 2, outerX / 2, -outerY / 2, outerY / 2, 0, t)
+    ring.name = "TPU_Gasket_Cover_Heatsink"
+    hole = boxBounds(
+        -sideOpening / 2, sideOpening / 2,
+        -sideOpening / 2, sideOpening / 2,
+        -1, t + 1,
+    )
+    applyBoolean(ring, hole, "DIFFERENCE")
+    ring["thicknessMm"] = t
+    ring["footprintMm"] = f"{outerX:.1f} x {outerY:.1f}"
+    ring["printCount"] = 3
+    ring["use"] = "Between fan frame bottom and heatsink"
+    return ring
+
+
+def buildTabPad(params):
+    t = params["tabPadThickness"]
+    w = params["heatsinkTabWidth"]
+    h = params["heatsinkTabDepth"]
+    # Laid flat for support-free printing: thickness is the Z dimension.
+    pad = boxBounds(-w / 2, w / 2, -h / 2, h / 2, 0, t)
+    pad.name = "TPU_Pad_Heatsink_Tab"
+    pad["padThicknessMm"] = t
+    pad["padSizeMm"] = f"{w} x {h}"
+    pad["printCount"] = 12
+    pad["use"] = "Stick/place on the inside face of each flex heatsink tab, against the heatsink"
+    return pad
+
+
+def buildFanSideSleeve(params):
+    t = params["sideSleeveThickness"]
+    h = params["sideSleeveHeight"]
+    inner = params["fanSize"]
+    outer = params["fanSize"] + 2 * t
+    sleeve = boxBounds(-outer / 2, outer / 2, -outer / 2, outer / 2, 0, h)
+    sleeve.name = "TPU_Sleeve_Fan_Side"
+    hole = boxBounds(-inner / 2, inner / 2, -inner / 2, inner / 2, -1, h + 1)
+    applyBoolean(sleeve, hole, "DIFFERENCE")
+    sleeve["wallThicknessMm"] = t
+    sleeve["heightMm"] = h
+    sleeve["fitMm"] = f"{inner} x {inner} fan, {outer:.1f} x {outer:.1f} outer"
+    sleeve["printCount"] = 3
+    sleeve["use"] = "Between fan sides and frame pocket (prints flat as tall square loop, no supports)"
+    return sleeve
 
 
 def exportStl(obj, path):
@@ -272,12 +378,38 @@ def main():
     text.write(source)
 
     bpy.ops.wm.save_as_mainfile(filepath=str(BLEND_PATH))
+    gasket = buildFanGasket(params)
+    seam = buildSeamGasket(params)
+    coverHeatsink = buildCoverHeatsinkGasket(params)
+    sideSleeve = buildFanSideSleeve(params)
+    tabPad = buildTabPad(params)
+    gasket.location.x = -outerX / 2 - 10
+    gasket.location.y = 160
+    seam.location.x = -outerX / 2 - 10
+    seam.location.y = 240
+    coverHeatsink.location.x = -outerX / 2 - 10
+    coverHeatsink.location.y = 320
+    sideSleeve.location.x = -outerX / 2 - 10
+    sideSleeve.location.y = 420
+    tabPad.location.x = -outerX / 2 - 10
+    tabPad.location.y = 500
+
     exportStl(frame, FRAME_STL)
     exportStl(conn, CONNECTOR_STL)
+    exportStl(gasket, GASKET_STL)
+    exportStl(seam, SEAM_STL)
+    exportStl(coverHeatsink, COVER_HEATSINK_STL)
+    exportStl(sideSleeve, SIDE_SLEEVE_STL)
+    exportStl(tabPad, TAB_PAD_STL)
 
     print(f"Saved {BLEND_PATH}")
     print(f"Saved {FRAME_STL}")
     print(f"Saved {CONNECTOR_STL}")
+    print(f"Saved {GASKET_STL}")
+    print(f"Saved {SEAM_STL}")
+    print(f"Saved {COVER_HEATSINK_STL}")
+    print(f"Saved {SIDE_SLEEVE_STL}")
+    print(f"Saved {TAB_PAD_STL}")
     print(f"Frame dims: {tuple(round(v, 2) for v in frame.dimensions)} mm")
     print(f"Connector dims: {tuple(round(v, 2) for v in conn.dimensions)} mm")
     print(f"Connector hole spacing: {bridgeSpacing} mm")
