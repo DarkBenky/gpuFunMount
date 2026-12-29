@@ -6,12 +6,12 @@ Modular fan frame system, 3D printed as one fan frame per fan plus bridge connec
 
 | File | Qty | Material | Notes |
 |---|---|---|---|
-| `stl/fan_frame_single.stl` | 3 | PLA/PETG | One fan per frame, 96 x 102.4 x 25.2 mm |
+| `stl/fan_frame_single.stl` | 3 | PLA/PETG | One fan per frame, 98.1 x 104.5 x 27.8 mm (19.8 mm above frame bottom + 8 mm flex tabs) |
 | `stl/fan_connector.stl` | 6 | PLA/PETG | Slotted M3 holes (4 used, 2 spare) |
-| `stl/tpu_gasket_fan.stl` | 6 | TPU | 92x92x1.5 mm ring, 84x84 mm inner (fan to heatsink + fan to cover lip) |
-| `stl/tpu_gasket_seam.stl` | 2 | TPU | 104.1 x 17.2 x 1.5 mm pad between frames |
+| `stl/tpu_gasket_fan.stl` | 6 | TPU | 92x92x1.5 mm ring, 88x88 mm inner (fan to heatsink + fan to cover lip) |
+| `stl/tpu_gasket_seam.stl` | 2 | TPU | 104.5 x 19.8 x 1.5 mm pad between frames |
 | `stl/tpu_gasket_cover_heatsink.stl` | 3 | TPU | frame-bottom to heatsink ring gasket, 1.5 mm |
-| `stl/tpu_sleeve_fan_side.stl` | 3 | TPU | 92 to 94 mm square sleeve, 8 mm tall, pads fan sides in frame |
+| `stl/tpu_sleeve_fan_side.stl` | 3 | TPU | 92.3 to 94.3 mm square sleeve, 8 mm tall, pads fan sides in frame |
 | `stl/tpu_pad_heatsink_tab.stl` | 12 | TPU | 22 x 8 x 1 mm pad, sticks on inside face of each flex heatsink tab |
 
 All parts print flat without supports. TPU gaskets are 1.5 mm thick.
@@ -29,8 +29,10 @@ All parts print flat without supports. TPU gaskets are 1.5 mm thick.
 
 ## Design notes
 
+- Fan dimensions are based on the official NF-A9x14 STEP model: 92 x 92 x 15.25 mm overall envelope; outer rim height 15.10 mm.
+- The frame top lip is at 16.8 mm above the frame bottom, leaving room for the 1.5 mm top fan gasket and 0.2 mm clearance.
 - Two long sides have short 2 mm thin flex tabs that grip the heatsink; the rest is open for airflow.
 - Two short ends wrap only the fan (fan row overhangs the GPU).
-- Frame dimensions are prototype values: verify fan fit, overhang and heatsink clearance before final use.
+- Frame dimensions remain a printed prototype: verify fan fit, overhang and heatsink clearance before final use.
 - Regenerate everything with:
   `blender --background --python src/build_modular_fan_frame.py`

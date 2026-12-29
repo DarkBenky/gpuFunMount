@@ -17,9 +17,15 @@ TAB_PAD_STL = STL_DIR / "tpu_pad_heatsink_tab.stl"
 
 PARAMS = {
     "fanSize": 92.0,
-    "fanThickness": 14.0,
-    # Pocket clearance now includes room for a 1.0 mm TPU side sleeve.
-    "sideClearance": 1.05,
+    # Official NF-A9x14 STEP: 92 x 92 x 15.25 mm overall envelope.
+    "fanThickness": 15.25,
+    # Highest outer rim/screw pad is 15.10 mm above the fan bottom;
+    # the central logo reaches 15.25 mm and stays inside the upper opening.
+    "fanRimHeight": 15.10,
+    "fanHousingBottom": 0.50,
+    "fanHousingHeight": 14.40,
+    # Pocket clears a 1.0 mm TPU sleeve with 0.10 mm wall clearance.
+    "sideClearance": 1.25,
     "wallThickness": 1.80,
     "rimWallThickness": 5.00,
     "topLip": 2.00,
@@ -47,8 +53,10 @@ PARAMS = {
     "zipTieEndY": 25.00,
     # TPU vibration spacers (flat, support-free prints).
     "tpuThickness": 1.50,
+    # Ring gasket matches the fan rim without covering its 88.76 mm bore.
     "tpuGasketOuter": 92.00,
-    "tpuGasketInner": 84.00,
+    "tpuGasketInner": 88.00,
+    "sideSleeveClearance": 0.15,
     "sideSleeveThickness": 1.00,
     "sideSleeveHeight": 8.00,
     "tabPadThickness": 1.00,
@@ -64,6 +72,15 @@ def boxBounds(xmin, xmax, ymin, ymax, zmin, zmax):
     obj.dimensions = (xmax - xmin, ymax - ymin, zmax - zmin)
     bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
     return obj
+
+
+def frameGeometry(params):
+    sideOpening = params["fanSize"] + 2 * params["sideClearance"]
+    outerX = sideOpening + 2 * params["wallThickness"]
+    outerY = sideOpening + 2 * params["rimWallThickness"]
+    lipBottom = params["fanRimHeight"] + params["tpuThickness"] + params["topClearance"]
+    height = lipBottom + params["frameThickness"]
+    return sideOpening, outerX, outerY, lipBottom, height
 
 
 def cylZ(cx, cy, radius, zmin, zmax, segments=32):
@@ -114,12 +131,8 @@ def addRib(frame, cx, cy, side, params, inner, zCenter, overlap=0.5):
 def buildFrame(params):
     fanSize = params["fanSize"]
     fanThickness = params["fanThickness"]
-    sideOpening = fanSize + 2 * params["sideClearance"]
-    outerX = sideOpening + 2 * params["wallThickness"]
-    outerY = sideOpening + 2 * params["rimWallThickness"]
+    sideOpening, outerX, outerY, lipBottom, height = frameGeometry(params)
     topOpening = fanSize - 2 * params["topLip"]
-    lipBottom = fanThickness + params["topClearance"]
-    height = lipBottom + params["frameThickness"]
     halfX = outerX / 2
     halfY = outerY / 2
 
@@ -140,7 +153,7 @@ def buildFrame(params):
     )
     applyBoolean(frame, upper, "DIFFERENCE")
 
-    zCenter = fanThickness * 0.45
+    zCenter = params["fanHousingBottom"] + params["fanHousingHeight"] / 2
     inner = sideOpening / 2
     for side in ("left", "right", "bottom", "top"):
         addRib(frame, 0, 0, side, params, inner, zCenter)
@@ -206,6 +219,9 @@ def buildFrame(params):
 
     frame["fanSizeMm"] = fanSize
     frame["fanThicknessMm"] = fanThickness
+    frame["fanRimHeightMm"] = params["fanRimHeight"]
+    frame["lipBottomMm"] = lipBottom
+    frame["frameHeightMm"] = height
     frame["insertPocketDiaMm"] = params["insertPocketDia"]
     frame["insertPocketDepthMm"] = params["insertPocketDepth"]
     frame["insertXOffsetMm"] = insertX
@@ -215,7 +231,7 @@ def buildFrame(params):
     frame["heatsinkTabWidthMm"] = tabWidth
     frame["zipTieSlotMm"] = f"{slotW} x {slotH}"
     frame["printCount"] = 3
-    frame["fitStatus"] = "Prototype single-fan frame; thin flexible heatsink tabs on Y sides, open airflow, fan-only X ends"
+    frame["fitStatus"] = "Fits official NF-A9x14 STEP envelope; verify overhang and heatsink clearance before final print"
     return frame
 
 
@@ -272,10 +288,7 @@ def buildFanGasket(params):
 
 def buildSeamGasket(params):
     t = params["tpuThickness"]
-    sideOpening = params["fanSize"] + 2 * params["sideClearance"]
-    outerX = sideOpening + 2 * params["wallThickness"]
-    outerY = sideOpening + 2 * params["rimWallThickness"]
-    height = params["fanThickness"] + params["topClearance"] + params["frameThickness"]
+    sideOpening, outerX, outerY, lipBottom, height = frameGeometry(params)
     pad = boxBounds(-outerY / 2, outerY / 2, -height / 2, height / 2, 0, t)
     pad.name = "TPU_Gasket_Seam"
     pad["thicknessMm"] = t
@@ -287,9 +300,7 @@ def buildSeamGasket(params):
 
 def buildCoverHeatsinkGasket(params):
     t = params["tpuThickness"]
-    sideOpening = params["fanSize"] + 2 * params["sideClearance"]
-    outerX = sideOpening + 2 * params["wallThickness"]
-    outerY = sideOpening + 2 * params["rimWallThickness"]
+    sideOpening, outerX, outerY, lipBottom, height = frameGeometry(params)
     ring = boxBounds(-outerX / 2, outerX / 2, -outerY / 2, outerY / 2, 0, t)
     ring.name = "TPU_Gasket_Cover_Heatsink"
     hole = boxBounds(
@@ -322,8 +333,8 @@ def buildTabPad(params):
 def buildFanSideSleeve(params):
     t = params["sideSleeveThickness"]
     h = params["sideSleeveHeight"]
-    inner = params["fanSize"]
-    outer = params["fanSize"] + 2 * t
+    inner = params["fanSize"] + 2 * params["sideSleeveClearance"]
+    outer = inner + 2 * t
     sleeve = boxBounds(-outer / 2, outer / 2, -outer / 2, outer / 2, 0, h)
     sleeve.name = "TPU_Sleeve_Fan_Side"
     hole = boxBounds(-inner / 2, inner / 2, -inner / 2, inner / 2, -1, h + 1)
@@ -356,7 +367,7 @@ def main():
         bpy.data.objects.remove(obj, do_unlink=True)
 
     frame = buildFrame(params)
-    outerX = params["fanSize"] + 2 * params["sideClearance"] + 2 * params["wallThickness"]
+    sideOpening, outerX, outerY, lipBottom, height = frameGeometry(params)
     # When frames abut, A's right insert and B's left insert are outerX - 2*xOffset apart.
     bridgeSpacing = outerX - 2 * params["insertXOffset"]
     conn = buildConnector(params, bridgeSpacing)
